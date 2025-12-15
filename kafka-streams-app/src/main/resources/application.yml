@@ -1,0 +1,42 @@
+spring:
+  application:
+    name: kafka-streams-app
+  cloud:
+    stream:
+      kafka:
+        binder:
+          brokers: localhost:9092
+      bindings:
+        # Producer binding
+        produceMessage-out-0:
+          destination: messages
+        # Consumer binding
+        consumeMessage-in-0:
+          destination: messages
+          group: consumer-group
+        # Supplier binding
+        supplyMessage-out-0:
+          destination: events
+        # Stream processor input
+        processStream-in-0:
+          destination: events
+          group: analytics-group
+        # Stream processor output
+        processStream-out-0:
+          destination: analytics-results
+        # Analytics result consumer
+        consumeAnalytics-in-0:
+          destination: analytics-results
+          group: web-group
+      function:
+        definition: consumeMessage;supplyMessage;processStream;consumeAnalytics
+      poller:
+        fixed-delay: 2000
+
+server:
+  port: 8080
+
+logging:
+  level:
+    org.springframework.cloud.stream: INFO
+    org.apache.kafka: WARN

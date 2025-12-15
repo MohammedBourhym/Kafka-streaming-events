@@ -226,14 +226,220 @@ Testing message flow
 
 Press `Ctrl+C` in both terminals to stop the producer and consumer.
 
+---
+
+## 2. Kafka with Docker
+
+This part demonstrates running Kafka and Zookeeper using Docker containers.
+
+---
+
+### 1. Create Docker Compose File
+
+Create `docker-compose.yml`:
+
+```yaml
+version: '3.8'
+
+services:
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+```
+
+---
+
+### 2. Start Kafka Containers
+
+Start both Zookeeper and Kafka containers:
+
+```bash
+docker-compose up -d
+```
+
+**Output:**
+```
+Creating network "kafka_default" with the default driver
+Pulling zookeeper (confluentinc/cp-zookeeper:7.5.0)...
+Creating zookeeper ... done
+Creating kafka     ... done
+```
+
+
+![Docker containers starting](./screens/docker-up.png)
+
+---
+
+### 3. Verify Containers are Running
+
+Check running containers:
+
+```bash
+docker ps
+```
+
+**Output:**
+```
+CONTAINER ID   IMAGE                             COMMAND                  CREATED         STATUS         PORTS
+dc2e07f6b56f   confluentinc/cp-kafka:7.5.0       "/etc/confluent/dock…"   8 seconds ago   Up 8 seconds   0.0.0.0:9092->9092/tcp
+202c4ea83808   confluentinc/cp-zookeeper:7.5.0   "/etc/confluent/dock…"   9 seconds ago   Up 8 seconds   0.0.0.0:2181->2181/tcp
+```
+
+![Docker containers running](./screens/docker-ps.png)
+
+---
+
+### 4. Test with Console Producer and Consumer
+
+#### Step 1: Create a Test Topic
+
+```bash
+docker exec kafka kafka-topics --create \
+  --topic docker-test-topic \
+  --bootstrap-server localhost:9092 \
+  --partitions 3 \
+  --replication-factor 1
+```
+
+**Output:**
+```
+Created topic docker-test-topic.
+```
+
+![Topic creation in Docker](./screens/docker-topic-create.png)
+
+#### Step 2: List Topics
+
+```bash
+docker exec kafka kafka-topics --list --bootstrap-server localhost:9092
+```
+
+**Output:**
+```
+docker-test-topic
+```
+
+![test topic](./screens/test-topic.png)
+
+#### Step 3: Describe Topic
+
+```bash
+docker exec kafka kafka-topics --describe \
+  --topic docker-test-topic \
+  --bootstrap-server localhost:9092
+```
+
+**Output:**
+```
+Topic: docker-test-topic        TopicId: HG21xUbSQcSm1MtZ3wgYdw PartitionCount: 3       ReplicationFactor: 1
+        Topic: docker-test-topic        Partition: 0    Leader: 1       Replicas: 1     Isr: 1
+        Topic: docker-test-topic        Partition: 1    Leader: 1       Replicas: 1     Isr: 1
+        Topic: docker-test-topic        Partition: 2    Leader: 1       Replicas: 1     Isr: 1
+```
 
 
 
+![Topic description in Docker](./screens/docker-topic-describe.png)
+
+#### Step 4: Start Console Consumer
+
+Open a **new terminal** and start the consumer:
+
+```bash
+docker exec -it kafka kafka-console-consumer \
+  --topic docker-test-topic \
+  --bootstrap-server localhost:9092 \
+  --from-beginning
+```
 
 
+![Docker consumer waiting](./screens/docker-consumer.png)
+
+The consumer will wait for incoming messages.
+
+#### Step 5: Start Console Producer
+
+Open **another terminal** and start the producer:
+
+```bash
+docker exec -it kafka kafka-console-producer \
+  --topic docker-test-topic \
+  --bootstrap-server localhost:9092
+```
+
+Type messages:
+
+```
+> Hello Docker!
+> I'm done
+> Uaghhhhhhhhhhhh
+```
+
+![Docker producer sending messages](./screens/docker-producer.png)
+
+#### Step 6: Verify Messages in Consumer
+
+Check the consumer terminal - messages should appear:
+
+```
+Hello from Docker!
+Kafka in containers
+Testing complete
+```
+
+![Docker consumer received messages](./screens/docker-consumer-msgs.png)
+
+Press `Ctrl+C` in both terminals to stop producer and consumer.
+
+---
+
+### 5. Stop and Clean Up
+
+Stop containers:
+
+```bash
+docker-compose down
+```
+
+**Output:**
+```
+Stopping kafka     ... done
+Stopping zookeeper ... done
+Removing kafka     ... done
+Removing zookeeper ... done
+Removing network kafka_default
+```
+
+![Docker cleanup](./screens/docker-down.png)
+
+Remove volumes (optional - deletes all data):
+
+```bash
+docker-compose down -v
+```
 
 ---
 
 **Date:** December 15, 2025  
-**Kafka Version:** 3.7.0  
+**Kafka Version:** 3.7.0 (Part 1), 7.5.0 Docker Image (Part 2)  
 **System:** Linux
