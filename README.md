@@ -440,6 +440,336 @@ docker-compose down -v
 
 ---
 
+## 3. Spring Cloud Stream with Kafka
+
+This part demonstrates building Kafka services using Spring Cloud Stream framework.
+
+---
+
+### Project Structure
+
+```
+kafka-streams-app/
+├── pom.xml
+└── src/main/java/com/kafka/streams/
+    ├── KafkaStreamsApplication.java
+    ├── controller/
+    │   ├── ProducerController.java
+    │   └── WebController.java
+    ├── service/
+    │   ├── ConsumerService.java
+    │   ├── SupplierService.java
+    │   ├── StreamProcessorService.java
+    │   └── AnalyticsConsumerService.java
+    └── model/
+        ├── Message.java
+        ├── Event.java
+        └── Analytics.java
+```
+
+
+
+---
+
+### 1. Dependencies (pom.xml)
+
+Key dependencies used:
+
+```xml
+<dependencies>
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <dependency>
+        <groupId>org.springframework.cloud</groupId>
+        <artifactId>spring-cloud-stream</artifactId>
+    </dependency>
+    <dependency>
+        <groupId>org.springframework.cloud</groupId>
+        <artifactId>spring-cloud-stream-binder-kafka</artifactId>
+    </dependency>
+    <dependency>
+        <groupId>org.springframework.cloud</groupId>
+        <artifactId>spring-cloud-stream-binder-kafka-streams</artifactId>
+    </dependency>
+</dependencies>
+```
+
+---
+
+### 2. Configuration (application.yml)
+
+```yaml
+spring:
+  cloud:
+    stream:
+      kafka:
+        binder:
+          brokers: localhost:9092
+      bindings:
+        produceMessage-out-0:
+          destination: messages
+        consumeMessage-in-0:
+          destination: messages
+        supplyMessage-out-0:
+          destination: events
+        processStream-in-0:
+          destination: events
+        processStream-out-0:
+          destination: analytics-results
+```
+
+
+
+---
+
+### 3. Services Overview
+
+#### A. Producer Service (REST Controller)
+
+Sends messages to Kafka via REST API:
+
+```java
+@RestController
+@RequestMapping("/api")
+public class ProducerController {
+    private final StreamBridge streamBridge;
+
+    @PostMapping("/send")
+    public String sendMessage(@RequestBody String content) {
+        Message message = new Message(
+            UUID.randomUUID().toString(),
+            content,
+            System.currentTimeMillis()
+        );
+        streamBridge.send("produceMessage-out-0", message);
+        return "Message sent: " + message.getId();
+    }
+}
+```
+
+**Test:**
+```bash
+curl -X POST http://localhost:8080/api/send?content="Hello from REST"
+```
+
+
+
+---
+
+#### B. Consumer Service
+
+Consumes messages from Kafka topic:
+
+```java
+@Service
+public class ConsumerService {
+    @Bean
+    public Consumer<Message> consumeMessage() {
+        return message -> {
+            System.out.println("CONSUMER: Received Message");
+            System.out.println("Content: " + message.getContent());
+        };
+    }
+}
+```
+
+
+
+---
+
+#### C. Supplier Service
+
+Automatically generates events every 2 seconds:
+
+```java
+@Service
+public class SupplierService {
+    @Bean
+    public Supplier<Event> supplyMessage() {
+        return () -> {
+            Event event = new Event(
+                UUID.randomUUID().toString(),
+                types[random.nextInt(types.length)],
+                random.nextDouble() * 100,
+                System.currentTimeMillis()
+            );
+            return event;
+        };
+    }
+}
+```
+
+Types: `CLICK`, `VIEW`, `PURCHASE`, `DOWNLOAD`
+
+
+
+---
+
+#### D. Stream Processing Service (Kafka Streams)
+
+Real-time analytics with 10-second windows:
+
+```java
+@Service
+public class StreamProcessorService {
+    @Bean
+    public Function<KStream<String, Event>, KStream<String, Analytics>> processStream() {
+        return input -> input
+            .groupBy((key, event) -> event.getType())
+            .windowedBy(TimeWindows.ofSizeWithNoGrace(Duration.ofSeconds(10)))
+            .aggregate(
+                () -> new Analytics(null, 0, 0.0, 0.0, 0),
+                (key, event, analytics) -> {
+                    analytics.setCount(analytics.getCount() + 1);
+                    analytics.setSum(analytics.getSum() + event.getValue());
+                    analytics.setAverage(analytics.getSum() / analytics.getCount());
+                    return analytics;
+                }
+            )
+            .toStream()
+            .map((windowedKey, analytics) -> new KeyValue<>(windowedKey.key(), analytics));
+    }
+}
+```
+
+Calculates: **Count**, **Sum**, **Average** per event type
+
+
+---
+
+#### E. Web Dashboard
+
+Real-time analytics dashboard using Server-Sent Events (SSE):
+
+**Controller:**
+```java
+@Controller
+public class WebController {
+    private final CopyOnWriteArrayList<SseEmitter> emitters = new CopyOnWriteArrayList<>();
+
+    @GetMapping("/analytics/stream")
+    public SseEmitter streamAnalytics() {
+        SseEmitter emitter = new SseEmitter(Long.MAX_VALUE);
+        emitters.add(emitter);
+        return emitter;
+    }
+}
+```
+
+**Frontend:** HTML + JavaScript with SSE connection
+
+
+---
+
+### 4. Build and Run
+
+Ensure Docker Kafka is running:
+
+```bash
+docker-compose up -d
+```
+
+Build the application:
+
+```bash
+cd kafka-streams-app
+mvn clean package
+```
+
+
+
+Run the application:
+
+```bash
+java -jar target/kafka-streams-app-1.0.0.jar
+```
+
+
+---
+
+### 5. Access the Application
+
+**Web Dashboard:**
+```
+http://localhost:8080
+```
+
+**Send Message via REST:**
+```bash
+curl -X POST "http://localhost:8080/api/send?content=Test"
+```
+
+**Send Message via Web UI:**
+- Open browser at `http://localhost:8080`
+- Enter message in the input field
+- Click "Send Message"
+
+![alt text](image-1.png)
+
+---
+
+### 6. How It Works
+
+1. **Supplier** generates random events (CLICK, VIEW, PURCHASE, DOWNLOAD) every 2 seconds → `events` topic
+2. **Stream Processor** consumes from `events`, aggregates in 10-second windows, produces analytics → `analytics-results` topic
+3. **Analytics Consumer** receives analytics and broadcasts via SSE to web clients
+4. **Web Dashboard** displays real-time analytics with live updates
+5. **Producer Controller** allows manual message sending via REST API → `messages` topic
+6. **Message Consumer** logs received messages to console
+
+**Data Flow:**
+```
+Supplier → events topic → Stream Processor → analytics-results topic → Web Dashboard
+REST API → messages topic → Consumer (logs)
+```
+
+
+
+---
+
+### 7. Console Output Examples
+
+**Supplier generating events:**
+```
+📤 SUPPLIER: Generated Event - CLICK | Value: 45.32
+📤 SUPPLIER: Generated Event - VIEW | Value: 78.91
+📤 SUPPLIER: Generated Event - PURCHASE | Value: 23.45
+```
+
+**Stream processing:**
+```
+🔄 STREAM: Processing Event - CLICK
+📊 ANALYTICS: CLICK | Count: 5 | Avg: 52.18
+```
+
+**Consumer receiving messages:**
+```
+📩 CONSUMER: Received Message
+Content: Hello from REST
+```
+
+![alt text](image.png)
+
+---
+
+### 8. Features Summary
+
+✅ **Producer Service** - REST API to send messages  
+✅ **Consumer Service** - Consumes and logs messages  
+✅ **Supplier Service** - Auto-generates events every 2 seconds  
+✅ **Stream Processor** - Real-time analytics with windowing  
+✅ **Web Dashboard** - Live visualization with SSE  
+
+**Technologies:**
+- Spring Boot 3.2.0
+- Spring Cloud Stream 2023.0.0
+- Kafka Streams
+- Server-Sent Events (SSE)
+
+---
+
 **Date:** December 15, 2025  
-**Kafka Version:** 3.7.0 (Part 1), 7.5.0 Docker Image (Part 2)  
+**Kafka Version:** 3.7.0 (Part 1), 7.5.0 Docker Image (Part 2), Spring Cloud Stream (Part 3)  
 **System:** Linux
