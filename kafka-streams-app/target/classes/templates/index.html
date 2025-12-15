@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KAFKA STREAM ANALYTICS</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #0a0a0a;
+            color: #00ff00;
+            font-family: 'Courier New', monospace;
+            padding: 20px;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 40px;
+            border: 2px solid #00ff00;
+            padding: 20px;
+            background: rgba(0, 255, 0, 0.05);
+            box-shadow: 0 0 20px rgba(0, 255, 0, 0.3);
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            letter-spacing: 8px;
+            text-shadow: 0 0 10px #00ff00;
+            margin-bottom: 10px;
+        }
+
+        .status {
+            display: inline-block;
+            padding: 8px 20px;
+            border: 2px solid;
+            font-weight: bold;
+            font-size: 1.1rem;
+            letter-spacing: 2px;
+            margin-top: 10px;
+        }
+
+        .status.connected {
+            color: #00ff00;
+            border-color: #00ff00;
+            animation: pulse 2s infinite;
+        }
+
+        .status.disconnected {
+            color: #ff0000;
+            border-color: #ff0000;
+        }
+
+        .status.connecting {
+            color: #ffaa00;
+            border-color: #ffaa00;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.6; }
+        }
+
+        .message-form {
+            margin-bottom: 40px;
+            border: 2px solid #00ff00;
+            background: rgba(0, 255, 0, 0.05);
+            padding: 20px;
+        }
+
+        .form-row {
+            display: flex;
+            gap: 10px;
+        }
+
+        .message-form input {
+            flex: 1;
+            background: #0a0a0a;
+            border: 2px solid #00ff00;
+            color: #00ff00;
+            padding: 15px;
+            font-family: 'Courier New', monospace;
+            font-size: 1rem;
+            outline: none;
+        }
+
+        .message-form input::placeholder {
+            color: #006600;
+        }
+
+        .message-form input:focus {
+            box-shadow: 0 0 10px rgba(0, 255, 0, 0.5);
+        }
+
+        .message-form button {
+            background: #00ff00;
+            color: #0a0a0a;
+            border: 2px solid #00ff00;
+            padding: 15px 40px;
+            font-family: 'Courier New', monospace;
+            font-size: 1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .message-form button:hover {
+            background: #0a0a0a;
+            color: #00ff00;
+            box-shadow: 0 0 15px rgba(0, 255, 0, 0.5);
+        }
+
+        .message-form button:active {
+            transform: scale(0.95);
+        }
+
+        .analytics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-bottom: 40px;
+        }
+
+        .analytics-card {
+            border: 2px solid #00ff00;
+            background: rgba(0, 255, 0, 0.02);
+            padding: 20px;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.3s;
+        }
+
+        .analytics-card:hover {
+            background: rgba(0, 255, 0, 0.08);
+            box-shadow: 0 0 20px rgba(0, 255, 0, 0.3);
+        }
+
+        .analytics-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, #00ff00, transparent);
+            animation: scan 3s infinite;
+        }
+
+        @keyframes scan {
+            0% { left: -100%; }
+            100% { left: 100%; }
+        }
+
+        .card-header {
+            font-size: 1.5rem;
+            font-weight: bold;
+            letter-spacing: 3px;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #00ff00;
+            text-shadow: 0 0 5px #00ff00;
+        }
+
+        .metric-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(0, 255, 0, 0.2);
+        }
+
+        .metric-row:last-child {
+            border-bottom: none;
+        }
+
+        .metric-label {
+            color: #00cc00;
+        }
+
+        .metric-value {
+            font-weight: bold;
+            color: #00ff00;
+            text-shadow: 0 0 5px #00ff00;
+        }
+
+        .debug-panel {
+            border: 2px solid #ffaa00;
+            background: rgba(255, 170, 0, 0.05);
+            padding: 20px;
+            margin-top: 40px;
+            color: #ffaa00;
+        }
+
+        .debug-panel h3 {
+            margin-bottom: 15px;
+            letter-spacing: 2px;
+        }
+
+        .debug-log {
+            background: #0a0a0a;
+            border: 1px solid #ffaa00;
+            padding: 15px;
+            max-height: 400px;
+            overflow-y: auto;
+            font-size: 0.9rem;
+            line-height: 1.6;
+        }
+
+        .log-entry {
+            margin-bottom: 8px;
+            opacity: 0;
+            animation: fadeIn 0.3s forwards;
+        }
+
+        @keyframes fadeIn {
+            to { opacity: 1; }
+        }
+
+        .log-time {
+            color: #888;
+        }
+
+        .log-error {
+            color: #ff4444;
+        }
+
+        .log-success {
+            color: #44ff44;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #666;
+            font-size: 1.2rem;
+        }
+
+        .empty-state::before {
+            content: '⚠';
+            display: block;
+            font-size: 4rem;
+            margin-bottom: 20px;
+            opacity: 0.5;
+        }
+
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #0a0a0a;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #00ff00;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>⚡ KAFKA STREAM ANALYTICS ⚡</h1>
+            <div class="status connecting" id="status">CONNECTING...</div>
+        </div>
+
+        <div class="message-form">
+            <form onsubmit="sendMessage(event)">
+                <div class="form-row">
+                    <input type="text" id="messageInput" placeholder="TYPE MESSAGE..." autocomplete="off">
+                    <button type="submit">SEND</button>
+                </div>
+            </form>
+        </div>
+
+        <div id="analyticsContainer">
+            <div class="empty-state">
+                WAITING FOR STREAM DATA...<br>
+                <small>Events should appear within 10 seconds</small>
+            </div>
+        </div>
+
+        <div class="debug-panel">
+            <h3>🔍 SYSTEM DEBUG (Emitters: <span id="emitterCount">?</span> | ReadyState: <span id="readyState">?</span>)</h3>
+            <div class="debug-log" id="debugLog">
+                <div class="log-entry">System initializing...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const analyticsData = {};
+        let eventSource = null;
+        let reconnectAttempts = 0;
+        const maxReconnectAttempts = 5;
+        let connectionCheckInterval = null;
+
+        function addDebugLog(message, isError) {
+            const debugLog = document.getElementById('debugLog');
+            const entry = document.createElement('div');
+            entry.className = 'log-entry' + (isError ? ' log-error' : '');
+            const time = new Date().toLocaleTimeString();
+            entry.innerHTML = '<span class="log-time">[' + time + ']</span> ' + message;
+            debugLog.appendChild(entry);
+            debugLog.scrollTop = debugLog.scrollHeight;
+            
+            while (debugLog.children.length > 100) {
+                debugLog.removeChild(debugLog.firstChild);
+            }
+        }
+
+        function updateReadyState() {
+            const readyStateEl = document.getElementById('readyState');
+            if (!eventSource) {
+                readyStateEl.textContent = 'NULL';
+                return;
+            }
+            
+            const states = ['CONNECTING', 'OPEN', 'CLOSED'];
+            readyStateEl.textContent = states[eventSource.readyState] || 'UNKNOWN';
+        }
+
+        function connectSSE() {
+            if (eventSource) {
+                try {
+                    eventSource.close();
+                } catch (e) {
+                    // ignore
+                }
+            }
+
+            addDebugLog('🔌 Attempting SSE connection to /analytics/stream...');
+            
+            try {
+                eventSource = new EventSource('/analytics/stream');
+            } catch (e) {
+                addDebugLog('❌ Failed to create EventSource: ' + e.message, true);
+                return;
+            }
+            
+            eventSource.onopen = function() {
+                const statusEl = document.getElementById('status');
+                statusEl.textContent = '● CONNECTED';
+                statusEl.className = 'status connected';
+                reconnectAttempts = 0;
+                addDebugLog('✅ SSE connection OPEN');
+                updateReadyState();
+                updateEmitterCount();
+            };
+
+            eventSource.onerror = function(error) {
+                const statusEl = document.getElementById('status');
+                statusEl.textContent = '● DISCONNECTED';
+                statusEl.className = 'status disconnected';
+                
+                addDebugLog('❌ SSE error - ReadyState: ' + eventSource.readyState, true);
+                updateReadyState();
+                
+                console.error('SSE Full Error:', error);
+                
+                if (reconnectAttempts < maxReconnectAttempts) {
+                    reconnectAttempts++;
+                    const delay = Math.min(1000 * Math.pow(2, reconnectAttempts), 10000);
+                    addDebugLog('🔄 Reconnecting in ' + (delay/1000) + 's... (attempt ' + reconnectAttempts + '/' + maxReconnectAttempts + ')');
+                    setTimeout(connectSSE, delay);
+                } else {
+                    addDebugLog('🛑 Max reconnection attempts reached. Refresh page to retry.', true);
+                }
+            };
+
+            eventSource.addEventListener('analytics', function(event) {
+                addDebugLog('📊 Analytics event received');
+                try {
+                    const analytics = JSON.parse(event.data);
+                    addDebugLog('📈 Type: ' + analytics.type + ', Count: ' + analytics.count + ', Avg: ' + analytics.average.toFixed(2));
+                    analyticsData[analytics.type] = analytics;
+                    updateDashboard();
+                } catch (e) {
+                    addDebugLog('❌ Failed to parse analytics: ' + e.message, true);
+                }
+            });
+
+            eventSource.addEventListener('test', function(event) {
+                addDebugLog('🧪 Test message received: ' + event.data);
+            });
+
+            eventSource.onmessage = function(event) {
+                addDebugLog('📨 Generic message: ' + event.data.substring(0, 100));
+            };
+
+            updateReadyState();
+        }
+
+        function updateDashboard() {
+            const container = document.getElementById('analyticsContainer');
+            const dataCount = Object.keys(analyticsData).length;
+            
+            if (dataCount === 0) {
+                return;
+            }
+
+            container.innerHTML = '<div class="analytics-grid" id="analyticsGrid"></div>';
+            const grid = document.getElementById('analyticsGrid');
+            
+            Object.values(analyticsData).forEach(function(analytics) {
+                const card = document.createElement('div');
+                card.className = 'analytics-card';
+                card.innerHTML = 
+                    '<div class="card-header">' + analytics.type + '</div>' +
+                    '<div class="metric-row">' +
+                        '<span class="metric-label">COUNT:</span>' +
+                        '<span class="metric-value">' + analytics.count + '</span>' +
+                    '</div>' +
+                    '<div class="metric-row">' +
+                        '<span class="metric-label">SUM:</span>' +
+                        '<span class="metric-value">' + analytics.sum.toFixed(2) + '</span>' +
+                    '</div>' +
+                    '<div class="metric-row">' +
+                        '<span class="metric-label">AVERAGE:</span>' +
+                        '<span class="metric-value">' + analytics.average.toFixed(2) + '</span>' +
+                    '</div>' +
+                    '<div class="metric-row">' +
+                        '<span class="metric-label">LAST UPDATE:</span>' +
+                        '<span class="metric-value">' + new Date(analytics.timestamp).toLocaleTimeString() + '</span>' +
+                    '</div>';
+                grid.appendChild(card);
+            });
+            
+            addDebugLog('🎨 Dashboard updated with ' + dataCount + ' analytics');
+        }
+
+        async function sendMessage(event) {
+            event.preventDefault();
+            const input = document.getElementById('messageInput');
+            const content = input.value.trim();
+            
+            if (!content) return;
+            
+            addDebugLog('📤 Sending message: "' + content + '"');
+            
+            try {
+                const response = await fetch('/api/send?content=' + encodeURIComponent(content));
+                if (response.ok) {
+                    const result = await response.text();
+                    addDebugLog('✅ Message sent: ' + result);
+                    input.value = '';
+                } else {
+                    addDebugLog('❌ Send failed with status: ' + response.status, true);
+                }
+            } catch (e) {
+                addDebugLog('❌ Send error: ' + e.message, true);
+                alert('SEND FAILED: ' + e.message);
+            }
+        }
+
+        async function updateEmitterCount() {
+            try {
+                const response = await fetch('/api/emitter-count');
+                if (response.ok) {
+                    const count = await response.text();
+                    document.getElementById('emitterCount').textContent = count;
+                } else {
+                    document.getElementById('emitterCount').textContent = 'ERROR';
+                }
+            } catch (e) {
+                document.getElementById('emitterCount').textContent = 'N/A';
+            }
+        }
+
+        // Test server connectivity
+        async function testServerConnection() {
+            addDebugLog('🔍 Testing server connectivity...');
+            try {
+                const response = await fetch('/api/emitter-count');
+                if (response.ok) {
+                    addDebugLog('✅ Server is reachable');
+                    return true;
+                } else {
+                    addDebugLog('⚠️ Server returned status: ' + response.status, true);
+                    return false;
+                }
+            } catch (e) {
+                addDebugLog('❌ Cannot reach server: ' + e.message, true);
+                return false;
+            }
+        }
+
+        // Initialize
+        addDebugLog('🚀 Dashboard starting...');
+        
+        testServerConnection().then(function(reachable) {
+            if (reachable) {
+                addDebugLog('🎯 Starting SSE connection...');
+                connectSSE();
+            } else {
+                addDebugLog('🛑 Server not reachable. Is Spring Boot running on port 8080?', true);
+            }
+        });
+        
+        // Update status every 5 seconds
+        setInterval(function() {
+            updateEmitterCount();
+            updateReadyState();
+        }, 5000);
+
+        // Handle Enter key
+        document.getElementById('messageInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                sendMessage(e);
+            }
+        });
+    </script>
+</body>
+</html>

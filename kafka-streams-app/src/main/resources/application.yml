@@ -1,42 +1,76 @@
 spring:
   application:
     name: kafka-streams-app
+  
   cloud:
+    function:
+      definition: supplyMessage;processStream;consumeMessage;consumeAnalytics
+    
     stream:
+      bindings:
+        supplyMessage-out-0:
+          destination: events
+          content-type: application/json
+        
+        processStream-in-0:
+          destination: events
+          content-type: application/json
+        
+        processStream-out-0:
+          destination: analytics-results
+          content-type: application/json
+        
+        consumeMessage-in-0:
+          destination: messages
+          content-type: application/json
+          group: message-consumer-group
+        
+        consumeAnalytics-in-0:
+          destination: analytics-results
+          content-type: application/json
+          group: analytics-consumer-group
+        
+        produceMessage-out-0:
+          destination: messages
+          content-type: application/json
+      
       kafka:
         binder:
           brokers: localhost:9092
-      bindings:
-        # Producer binding
-        produceMessage-out-0:
-          destination: messages
-        # Consumer binding
-        consumeMessage-in-0:
-          destination: messages
-          group: consumer-group
-        # Supplier binding
-        supplyMessage-out-0:
-          destination: events
-        # Stream processor input
-        processStream-in-0:
-          destination: events
-          group: analytics-group
-        # Stream processor output
-        processStream-out-0:
-          destination: analytics-results
-        # Analytics result consumer
-        consumeAnalytics-in-0:
-          destination: analytics-results
-          group: web-group
-      function:
-        definition: consumeMessage;supplyMessage;processStream;consumeAnalytics
-      poller:
-        fixed-delay: 2000
+          auto-create-topics: true
+        streams:
+          binder:
+            brokers: localhost:9092
+            deserialization-exception-handler: logAndContinue
+          bindings:
+            processStream-in-0:
+              consumer:
+                valueSerde: org.springframework.kafka.support.serializer.JsonSerde
+                spring.json.trusted.packages: "*"
+                spring.json.use.type.headers: false
+                spring.json.value.default.type: com.kafka.streams.model.Event
+          configuration:
+            "application.id": kafka-streams-v7  # NEW VERSION
+            "default.key.serde": org.apache.kafka.common.serialization.Serdes$StringSerde
+            "default.value.serde": org.springframework.kafka.support.serializer.JsonSerde
+            "spring.json.trusted.packages": "*"
+            "spring.json.use.type.headers": false
+            "spring.json.add.type.headers": false
+            # Set default type for value deserialization
+            "spring.json.value.default.type": com.kafka.streams.model.Event
+            "commit.interval.ms": 1000
+            "cache.max.bytes.buffering": 0
+            "num.stream.threads": 1
+       
+
 
 server:
   port: 8080
 
 logging:
   level:
-    org.springframework.cloud.stream: INFO
-    org.apache.kafka: WARN
+    root: INFO
+    "org.springframework.cloud.stream": INFO
+    "org.apache.kafka": WARN
+    "org.apache.kafka.streams": INFO
+    "com.kafka.streams": DEBUG

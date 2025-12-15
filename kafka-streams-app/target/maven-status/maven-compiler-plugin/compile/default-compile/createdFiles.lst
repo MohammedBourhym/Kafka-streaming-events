@@ -1,0 +1,10 @@
+com/kafka/streams/controller/ProducerController.class
+com/kafka/streams/controller/WebController.class
+com/kafka/streams/model/Analytics.class
+com/kafka/streams/service/AnalyticsConsumerService.class
+com/kafka/streams/model/Event.class
+com/kafka/streams/KafkaStreamsApplication.class
+com/kafka/streams/service/SupplierService.class
+com/kafka/streams/service/ConsumerService.class
+com/kafka/streams/service/StreamProcessorService.class
+com/kafka/streams/model/Message.class
